@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenList 网盘搬家与短剧追更助手</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background-color: #f6f8fb;
+      color: #1e293b;
+    }
+    .tab-btn.active {
+      background-color: #eff6ff;
+      color: #1d4ed8;
+      font-weight: 600;
+      box-shadow: inset 0 0 0 1px #bfdbfe;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    .modal-backdrop {
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(3px);
+    }
+    .tip-wrap { position: relative; display: inline-flex; align-items: center; vertical-align: middle; }
+    .tip-icon {
+      width: 15px; height: 15px; border-radius: 999px; background: #e2e8f0; color: #64748b;
+      font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+      cursor: help; transition: all 0.15s;
+    }
+    .tip-wrap:hover .tip-icon { background: #2563eb; color: #fff; }
+    .tip-pop {
+      position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+      width: 240px; padding: 8px 11px; border-radius: 10px; background: #0f172a; color: #f8fafc;
+      font-size: 12px; font-weight: 400; line-height: 1.5; box-shadow: 0 8px 20px rgba(15,23,42,0.18);
+      opacity: 0; pointer-events: none; transition: opacity 0.15s; z-index: 50; text-align: left;
+    }
+    .tip-wrap:hover .tip-pop { opacity: 1; }
+    .fn-ref { font-size: 11px; color: #64748b; vertical-align: super; margin-left: 2px; cursor: pointer; text-decoration: none; }
+    .fn-ref:hover { color: #2563eb; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Login Overlay -->
+  <div id="login-view" class="hidden fixed inset-0 z-50 bg-slate-100 flex items-center justify-center p-4">
+    <div class="card p-6 sm:p-8 w-full max-w-sm space-y-5 shadow-lg">
+      <div class="text-center space-y-1">
+        <div class="w-11 h-11 rounded-2xl bg-blue-600 text-white font-bold text-lg flex items-center justify-center mx-auto shadow-sm">OL</div>
+        <h1 class="text-lg font-bold text-slate-900 pt-1">网盘搬家与短剧追更助手</h1>
+        <p class="text-xs text-slate-500">请登录后台控制台（默认 admin / admin123）</p>
+      </div>
+      <div class="space-y-3">
+        <input id="login-user" type="text" value="admin" placeholder="账号" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+        <input id="login-pass" type="password" placeholder="密码" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+        <button id="btn-login" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition">登录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div id="app-view" class="hidden min-h-screen flex flex-col">
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-xl bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">OL</div>
+          <div class="font-bold text-slate-900 text-base truncate">网盘搬家与短剧追更助手</div>
+          <span id="app-version" class="hidden sm:inline text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500"></span>
+        </div>
+        <nav class="hidden md:flex items-center gap-1">
+          <button data-tab="overview" class="tab-btn active px-3.5 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-100 transition">今日总览</button>
+          <button data-tab="workflow" class="tab-btn px-3.5 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-100 transition">任务编排</button>
+          <button data-tab="inventory" class="tab-btn px-3.5 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-100 transition">我的总清单</button>
+          <button data-tab="naming" class="tab-btn px-3.5 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-100 transition">更名规则</button>
+          <button data-tab="settings" class="tab-btn px-3.5 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-100 transition">连接与通知</button>
+        </nav>
+        <button id="btn-mobile-menu" class="md:hidden px-3 py-1.5 rounded-xl border border-slate-200 text-xs text-slate-600">菜单</button>
+      </div>
+      <div id="mobile-nav" class="hidden md:hidden border-t border-slate-200 bg-white px-4 py-2 flex flex-wrap gap-1.5">
+        <button data-tab="overview" class="tab-btn active px-3 py-1.5 rounded-lg text-xs">今日总览</button>
+        <button data-tab="workflow" class="tab-btn px-3 py-1.5 rounded-lg text-xs">任务编排</button>
+        <button data-tab="inventory" class="tab-btn px-3 py-1.5 rounded-lg text-xs">我的总清单</button>
+        <button data-tab="naming" class="tab-btn px-3 py-1.5 rounded-lg text-xs">更名规则</button>
+        <button data-tab="settings" class="tab-btn px-3 py-1.5 rounded-lg text-xs">连接与通知</button>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
+      <!-- ==================== TAB 1: 今日总览 ==================== -->
+      <section id="tab-overview" class="space-y-5">
+        <div class="card p-5 bg-gradient-to-r from-white to-blue-50/50">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="space-y-1.5">
+              <div class="flex items-center gap-2.5 flex-wrap">
+                <span id="run-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">空闲待命</span>
+                <span id="ov-today-date" class="text-xs text-slate-500"></span>
+                <button id="btn-view-last-mail" class="text-xs text-blue-600 hover:underline">查看最近邮件汇报</button>
+              </div>
+              <h1 class="text-xl font-bold text-slate-900 flex items-center gap-1.5">
+                今日运行控制台
+                <span class="tip-wrap"><span class="tip-icon">?</span><span class="tip-pop">优先续传昨日因网盘限额未传完的任务，再按编排顺序执行今日任务；收工或失败自动发邮件汇报。</span></span>
+              </h1>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button id="btn-dry-run" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium text-sm transition">先试跑看看</button>
+              <button id="btn-start-work" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-sm transition">开始干活</button>
+              <button id="btn-stop-work" class="hidden px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm transition">传完当前就停</button>
+            </div>
+          </div>
+          <div id="ov-live-bar" class="hidden mt-4 pt-3 border-t border-slate-200/80 text-xs text-blue-700 flex flex-wrap gap-4">
+            <span>下载：<strong id="ov-cur-dl">-</strong></span>
+            <span>上传：<strong id="ov-cur-ul">-</strong></span>
+          </div>
+        </div>
+
+        <!-- Disk & Queue Summary -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="card p-5 space-y-2.5">
+            <div class="font-bold text-slate-900 text-sm">待传任务队列<a href="#footnotes" class="fn-ref">[1]</a></div>
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+              <div class="bg-amber-50/70 border border-amber-200/60 rounded-xl p-3">
+                <div class="text-xs text-amber-800">昨日留待续传</div>
+                <div id="ov-carryover" class="text-2xl font-bold text-amber-700 mt-0.5">0</div>
+              </div>
+              <div class="bg-blue-50/70 border border-blue-200/60 rounded-xl p-3">
+                <div class="text-xs text-blue-800">今日常规待传</div>
+                <div id="ov-pending" class="text-2xl font-bold text-blue-700 mt-0.5">0</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card p-5 space-y-2.5">
+            <div class="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+              本机中转空间<a href="#footnotes" class="fn-ref">[2]</a>
+              <span class="tip-wrap"><span class="tip-icon">?</span><span class="tip-pop">跨盘大文件超过阈值自动走零落盘流式直传，完全不占服务器硬盘。</span></span>
+            </div>
+            <div class="text-xs text-slate-600 space-y-1.5 pt-1">
+              <div class="flex justify-between"><span>缓存占用</span><strong id="ov-cache-text">0 MB</strong></div>
+              <div class="flex justify-between"><span>硬盘剩余</span><strong id="ov-free-disk">- MB</strong></div>
+              <div class="flex justify-between"><span>蓄水池待传</span><strong id="ov-pool-buf">0 / 2</strong></div>
+            </div>
+          </div>
+
+          <div class="card p-5 space-y-2.5 flex flex-col justify-between">
+            <div class="font-bold text-slate-900 text-sm">异常隔离箱</div>
+            <div class="flex items-baseline gap-2">
+              <span id="ov-quar-cnt" class="text-3xl font-bold text-rose-600">0</span>
+              <span class="text-xs text-slate-500">条失败待处理</span>
+            </div>
+            <button id="btn-show-quar" class="w-full text-xs py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium">查看 / 一键重试</button>
+          </div>
+        </div>
+
+        <!-- Mounts Quota Cards -->
+        <div class="card p-5 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-slate-900 text-sm">各目标网盘今日限额</h2>
+            <button data-tab="settings" class="text-xs text-blue-600 hover:underline">管理网盘限额</button>
+          </div>
+          <div id="ov-mounts-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+        </div>
+
+        <!-- Live Logs (Collapsible) -->
+        <div class="card p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-slate-900 text-sm">实时运行记录</h2>
+            <button id="btn-refresh-logs" class="text-xs text-blue-600 hover:underline">刷新</button>
+          </div>
+          <div id="ov-logs-box" class="bg-slate-900 text-slate-200 rounded-xl p-3.5 text-xs font-mono max-h-56 overflow-y-auto space-y-1"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: 任务编排 ==================== -->
+      <section id="tab-workflow" class="hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h1 class="text-xl font-bold text-slate-900 flex items-center gap-1.5">
+            任务步骤编排<a href="#footnotes" class="fn-ref">[3]</a>
+            <span class="tip-wrap"><span class="tip-icon">?</span><span class="tip-pop">自由组合「短剧追更 / 网盘搬家 / 短剧补新 / 番号原地改名」，严格按从上到下顺序执行。</span></span>
+          </h1>
+          <button id="btn-add-step" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm self-start sm:self-auto">+ 添加步骤</button>
+        </div>
+        <div id="workflow-steps-container" class="space-y-3"></div>
+      </section>
+
+      <!-- ==================== TAB 3: 我的总清单 ==================== -->
+      <section id="tab-inventory" class="hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h1 class="text-xl font-bold text-slate-900 flex items-center gap-1.5">
+            我的总库存清单<a href="#footnotes" class="fn-ref">[4]</a>
+            <span class="tip-wrap"><span class="tip-icon">?</span><span class="tip-pop">整合多个网盘目录到本地账本；平时传完 1 集自动记账，绝不频繁扫 TG 盘。</span></span>
+          </h1>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-refresh-cloud" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold">刷新云端清单</button>
+            <button id="btn-view-md" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-blue-700 text-xs font-semibold">文字版清单 (.md)</button>
+            <button id="btn-force-scan" class="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-semibold">强制核对网盘</button>
+          </div>
+        </div>
+
+        <div class="card p-4 sm:p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-bold text-slate-900 text-sm">已纳入总库存的网盘目录</h2>
+            <button id="btn-add-inv-dir" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold">+ 选文件夹加入</button>
+          </div>
+          <div id="inv-dirs-list" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div class="card p-4 sm:p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-2 flex-wrap">
+              <button data-inv-filter="all" class="inv-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white">全部 (<span id="cnt-all">0</span>)</button>
+              <button data-inv-filter="ongoing" class="inv-filter-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700">连载中 (<span id="cnt-ongoing">0</span>)</button>
+              <button data-inv-filter="completed" class="inv-filter-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700">已完结 (<span id="cnt-completed">0</span>)</button>
+            </div>
+            <input id="inv-search" type="text" placeholder="搜索剧名..." class="w-full sm:w-56 px-3 py-1.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 text-xs text-slate-500">
+                  <th class="py-2 pr-4 font-semibold">网盘文件夹</th>
+                  <th class="py-2 px-3 font-semibold">去备注剧名</th>
+                  <th class="py-2 px-3 font-semibold">所在目录</th>
+                  <th class="py-2 px-3 font-semibold">已存集数</th>
+                  <th class="py-2 pl-3 font-semibold text-right">状态</th>
+                </tr>
+              </thead>
+              <tbody id="inv-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: 更名规则 ==================== -->
+      <section id="tab-naming" class="hidden space-y-5">
+        <h1 class="text-xl font-bold text-slate-900">两套更名规则（实时测试）</h1>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="card p-5 space-y-4">
+            <h2 class="font-bold text-slate-900 text-base flex items-center gap-1.5">
+              1. 短剧目录更名<a href="#footnotes" class="fn-ref">[5]</a>
+              <span class="tip-wrap"><span class="tip-icon">?</span><span class="tip-pop">规则：短剧名+【连载中】或【已完结】，自动写入 README.md，完结后自动改名。</span></span>
+            </h2>
+            <div class="space-y-2.5 bg-slate-50 rounded-xl p-3.5">
+              <input id="sim-drama-title" type="text" value="爸爸去哪儿了" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm" />
+              <div class="flex gap-4 text-sm">
+                <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="sim-drama-status" value="连载中" checked class="accent-blue-600" /> 连载中</label>
+                <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="sim-drama-status" value="已完结" class="accent-blue-600" /> 已完结</label>
+              </div>
+            </div>
+            <div class="space-y-2 text-sm">
+              <div class="p-3 rounded-xl bg-blue-50/70 border border-blue-200"><div class="text-xs text-blue-700">网盘文件夹名</div><div id="out-drama-folder" class="font-bold text-slate-900 mt-0.5"></div></div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex justify-between"><span class="text-xs text-slate-500">反查更新用名</span><strong id="out-drama-clean" class="text-slate-800"></strong></div>
+            </div>
+          </div>
+
+          <div class="card p-5 space-y-4">
+            <h2 class="font-bold text-slate-900 text-base flex items-center gap-1.5">
+              2. 番号视频更名<a href="#footnotes" class="fn-ref">[6]</a>
+              <span class="tip-wrap"><span class="tip-icon">?</span><span class="tip-pop">规则：【番号】【主演】【片名】（自动翻译中文），没有番号的视频完全不管。</span></span>
+            </h2>
+            <div class="space-y-2.5 bg-slate-50 rounded-xl p-3.5">
+              <div class="flex gap-2">
+                <input id="sim-code-file" type="text" value="hhd800.com@SSIS-816_4K.mp4" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm" />
+                <button id="btn-test-code-rename" class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold shrink-0">实测更名</button>
+              </div>
+            </div>
+            <div id="out-code-box" class="text-sm text-slate-500 p-3 rounded-xl bg-slate-50 border border-slate-200">输入文件名点击「实测更名」调用后端真实接口测试</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: 连接与通知 ==================== -->
+      <section id="tab-settings" class="hidden space-y-5">
+        <div class="flex items-center justify-between">
+          <h1 class="text-xl font-bold text-slate-900">连接、限额与邮件通知</h1>
+          <button id="btn-save-all-settings" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm">保存全部配置</button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- 1. OpenList (URL + Token Primary) -->
+          <div class="card p-5 space-y-3">
+            <h2 class="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+              1. OpenList 网盘（网址 + Token）
+              <span class="tip-wrap"><span class="tip-icon">?</span><span class="tip-pop">同机部署填 http://127.0.0.1:5244 最快；在 OpenList 后台「设置→其他」可复制管理员 Token。</span></span>
+            </h2>
+            <input id="cfg-ol-url" type="text" placeholder="OpenList 网址，例如 http://127.0.0.1:5244" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            <input id="cfg-ol-token" type="password" placeholder="管理员 Token（密钥）" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            <details class="text-xs text-slate-500">
+              <summary class="cursor-pointer hover:text-blue-600">展开账号密码登录（备用）</summary>
+              <div class="grid grid-cols-2 gap-2 pt-2">
+                <input id="cfg-ol-user" type="text" placeholder="用户名" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800" />
+                <input id="cfg-ol-pass" type="password" placeholder="密码" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800" />
+              </div>
+            </details>
+            <button id="btn-test-ol" class="px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold">测试 OpenList 连接</button>
+          </div>
+
+          <!-- 2. Drama Source (Simple + Collapsible Full Options) -->
+          <div class="card p-5 space-y-3">
+            <h2 class="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+              2. 短剧资源站
+              <span class="tip-wrap"><span class="tip-icon">?</span><span class="tip-pop">访问暗号会自动放进 HGClient/&lt;暗号&gt; 请求头；特殊站点可展开高级选项覆盖路由。</span></span>
+            </h2>
+            <input id="cfg-drama-url" type="text" placeholder="主站地址，例如 https://example.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            <div class="grid grid-cols-2 gap-2.5">
+              <input id="cfg-drama-backup" type="text" placeholder="备用地址（选填）" class="px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+              <input id="cfg-drama-code" type="password" placeholder="访问暗号 (secret)" class="px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <details class="text-xs text-slate-500">
+              <summary class="cursor-pointer hover:text-blue-600">展开高级选项（代理 / 画质 / 自定义路由 / 页数）</summary>
+              <div class="grid grid-cols-2 gap-2 pt-2 text-slate-800">
+                <input id="cfg-drama-proxy" type="text" placeholder="代理地址，如 socks5://127.0.0.1:10808" class="col-span-2 px-3 py-1.5 rounded-lg border border-slate-200" />
+                <select id="cfg-drama-stream" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white">
+                  <option value="main">优先流：main（默认）</option>
+                  <option value="hevc">优先流：hevc</option>
+                  <option value="preview">优先流：preview</option>
+                </select>
+                <input id="cfg-drama-pages" type="number" placeholder="最多拉取页数(默认20)" class="px-3 py-1.5 rounded-lg border border-slate-200" />
+                <input id="cfg-drama-list-ep" type="text" placeholder="列表路由(留空自动探测)" class="px-3 py-1.5 rounded-lg border border-slate-200" />
+                <input id="cfg-drama-detail-ep" type="text" placeholder="分集路由(如 /api/videos/{id})" class="px-3 py-1.5 rounded-lg border border-slate-200" />
+                <input id="cfg-drama-play-ep" type="text" placeholder="播放路由(如 /api/play)" class="col-span-2 px-3 py-1.5 rounded-lg border border-slate-200" />
+              </div>
+            </details>
+            <button id="btn-probe-source" class="px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold">一键自动探测接口</button>
+          </div>
+
+          <!-- 3. VPS Cache & Stream Copy Protection -->
+          <div class="card p-5 space-y-3">
+            <h2 class="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+              3. 服务器硬盘与大文件保护<a href="#footnotes" class="fn-ref">[2]</a>
+              <span class="tip-wrap"><span class="tip-icon">?</span><span class="tip-pop">单个超过「零落盘直传阈值」的跨盘搬家大文件（如 6GB 番号视频）将直接边下边传，不占 VPS 硬盘！</span></span>
+            </h2>
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <div><label class="text-slate-500">临时目录上限 (GB)</label><input id="cfg-max-cache" type="number" step="0.5" class="w-full mt-1 px-3 py-1.5 rounded-xl border border-slate-200 text-sm" /></div>
+              <div><label class="text-slate-500">硬盘保底空闲 (MB)</label><input id="cfg-min-disk" type="number" class="w-full mt-1 px-3 py-1.5 rounded-xl border border-slate-200 text-sm" /></div>
+              <div><label class="text-slate-500">大文件零落盘阈值 (MB)</label><input id="cfg-stream-mb" type="number" class="w-full mt-1 px-3 py-1.5 rounded-xl border border-slate-200 text-sm" /></div>
+              <div><label class="text-slate-500">同时预取文件数</label><input id="cfg-prefetch" type="number" class="w-full mt-1 px-3 py-1.5 rounded-xl border border-slate-200 text-sm" /></div>
+            </div>
+          </div>
+
+          <!-- 4. Code Lookup & Translation -->
+          <div class="card p-5 space-y-3">
+            <h2 class="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+              4. 番号查询与中文翻译（可选）<a href="#footnotes" class="fn-ref">[6]</a>
+            </h2>
+            <div class="grid grid-cols-2 gap-2.5 text-sm">
+              <select id="cfg-code-provider" class="px-3 py-2 rounded-xl border border-slate-200 bg-white">
+                <option value="metatube">MetaTube 刮削服务</option>
+                <option value="custom">自定义查询接口</option>
+              </select>
+              <input id="cfg-code-token" type="password" placeholder="查询 Token（选填）" class="px-3 py-2 rounded-xl border border-slate-200" />
+              <input id="cfg-code-url" type="text" placeholder="查询接口地址（如 http://127.0.0.1:8080）" class="col-span-2 px-3 py-2 rounded-xl border border-slate-200" />
+              <select id="cfg-trans-provider" class="px-3 py-2 rounded-xl border border-slate-200 bg-white">
+                <option value="free_google">内置免密钥翻译（默认）</option>
+                <option value="openai">大模型翻译（DeepSeek/硅基流动）</option>
+                <option value="deepl">DeepL 翻译</option>
+              </select>
+              <input id="cfg-trans-key" type="password" placeholder="翻译 API Key（免密钥模式可留空）" class="px-3 py-2 rounded-xl border border-slate-200" />
+              <input id="cfg-trans-url" type="text" placeholder="大模型 BaseURL（如 https://api.deepseek.com/v1）" class="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <input id="cfg-trans-model" type="text" placeholder="模型名（如 deepseek-chat）" class="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+            </div>
+          </div>
+
+          <!-- 5. Email Notification (Full SMTP) -->
+          <div class="card p-5 lg:col-span-2 space-y-3.5 border-blue-200/80">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                5. 邮件通知系统<a href="#footnotes" class="fn-ref">[7]</a>
+                <span class="tip-wrap"><span class="tip-icon">?</span><span class="tip-pop">请填写邮箱授权码（非登录密码）。选「自定义 SMTP」可手动填写服务器地址与端口（465 SSL / 587 STARTTLS）。</span></span>
+              </h2>
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input id="cfg-mail-enabled" type="checkbox" class="accent-blue-600 w-4 h-4" /> 启用邮件通知
+              </label>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">邮箱类型</label>
+                <select id="cfg-mail-provider" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
+                  <option value="qq">QQ 邮箱</option>
+                  <option value="163">网易 163 邮箱</option>
+                  <option value="gmail">Gmail</option>
+                  <option value="custom">自定义 SMTP</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">发件邮箱</label>
+                <input id="cfg-mail-user" type="email" placeholder="name@qq.com" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">邮箱授权码</label>
+                <input id="cfg-mail-pass" type="password" placeholder="16 位授权码" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">收件邮箱</label>
+                <input id="cfg-mail-to" type="email" placeholder="留空发给自己" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">SMTP 服务器</label>
+                <input id="cfg-smtp-host" type="text" placeholder="smtp.qq.com" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">SMTP 端口</label>
+                <input id="cfg-smtp-port" type="number" value="465" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">每日定时战报时间</label>
+                <input id="cfg-mail-time" type="text" placeholder="22:30" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">每日定时开跑时间</label>
+                <input id="cfg-sync-time" type="text" placeholder="09:30" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <div class="flex flex-wrap gap-4 text-xs text-slate-700">
+                <label class="flex items-center gap-1.5 cursor-pointer"><input id="cfg-mail-done" type="checkbox" class="accent-blue-600" /> 全部做完时发</label>
+                <label class="flex items-center gap-1.5 cursor-pointer"><input id="cfg-mail-limit" type="checkbox" class="accent-amber-600" /> 网盘达限额暂停时发</label>
+                <label class="flex items-center gap-1.5 cursor-pointer"><input id="cfg-mail-fail" type="checkbox" class="accent-rose-600" /> 任务异常失败时发</label>
+              </div>
+              <div class="flex gap-2">
+                <button id="btn-test-mail" class="px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold">发送测试邮件</button>
+                <a href="/api/notify/preview" target="_blank" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium">预览战报样式</a>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6. Target Mounts Pool -->
+          <div class="card p-5 lg:col-span-2 space-y-3.5">
+            <div class="flex items-center justify-between">
+              <h2 class="font-bold text-slate-900 text-sm">6. 目标网盘池与每日防封限额<a href="#footnotes" class="fn-ref">[1]</a></h2>
+              <button id="btn-add-mount" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold">+ 添加网盘</button>
+            </div>
+            <div id="settings-mounts-list" class="space-y-2.5"></div>
+          </div>
+
+          <!-- 7. Admin Security -->
+          <div class="card p-5 lg:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-bold text-slate-900 text-sm mr-2">7. 后台密码安全</span>
+              <input id="pwd-old" type="password" placeholder="原密码" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs w-36" />
+              <input id="pwd-new" type="password" placeholder="新密码（至少6位）" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs w-40" />
+              <button id="btn-change-pwd" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold">修改密码</button>
+            </div>
+            <button id="btn-logout" class="px-3.5 py-1.5 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold self-start sm:self-auto">退出登录</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Book-style Collapsible Footnotes -->
+    <footer id="footnotes" class="border-t border-slate-200 bg-white/80 mt-8">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4">
+        <div class="flex items-center justify-between">
+          <button id="btn-toggle-footnotes" class="text-xs font-semibold text-slate-500 hover:text-blue-600 flex items-center gap-1.5">
+            <span>页面注释与名词对照 [1]–[7]</span>
+            <span id="footnotes-arrow" class="text-[11px] font-normal text-slate-400">（点击展开）</span>
+          </button>
+          <span class="text-[11px] text-slate-400">悬停任意「?」也可查看说明</span>
+        </div>
+        <div id="footnotes-body" class="hidden mt-3 pt-3 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-1.5 text-xs text-slate-500 leading-relaxed">
+          <div><strong class="text-slate-700">[1] 网盘每日限额：</strong>体积或文件数任一项达红线立即暂停今日写入，未传完的保留队列，次日额度刷新后优先续传。</div>
+          <div><strong class="text-slate-700">[2] 本机硬盘保护：</strong>跨盘大文件超过阈值自动走零落盘流式直传（不占 VPS 硬盘），普通文件传完即删缓存。</div>
+          <div><strong class="text-slate-700">[3] 任务步骤编排：</strong>支持自由组合与上下排序「短剧追更 / 网盘搬家(含子文件夹) / 短剧补新 / 番号原地改名」，搬家可自选是否保留原文件。</div>
+          <div><strong class="text-slate-700">[4] 我的总清单：</strong>多目录整合到本地数据库，传完 1 集自动记账；仅在手动改动网盘文件后需点「强制核对」。</div>
+          <div><strong class="text-slate-700">[5] 短剧目录更名：</strong>统一命名为「剧名【连载中】」或「剧名【已完结】」，补新自动写入 README.md，完结后自动改名。</div>
+          <div><strong class="text-slate-700">[6] 番号视频更名：</strong>提取番号查主演与片名并译成中文，改为「【番号】【主演】【片名】」，未提取到番号则保持原名不动。</div>
+          <div class="md:col-span-2"><strong class="text-slate-700">[7] 邮件通知：</strong>每次任务收工（全部完成 / 限额暂停 / 异常失败）自动发送中文汇总邮件。</div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- MODAL: OpenList Directory Picker -->
+  <div id="modal-dir-picker" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden border border-slate-200">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-base">选择 OpenList 文件夹</h3>
+        <button data-close="modal-dir-picker" class="text-slate-400 hover:text-slate-700 text-lg leading-none">×</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div class="flex items-center gap-2 text-xs bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+          <span id="picker-path" class="font-semibold text-blue-700 truncate flex-1">/</span>
+          <button id="picker-up" class="text-blue-600 hover:underline shrink-0">上一级</button>
+        </div>
+        <div id="picker-list" class="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl"></div>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+        <button data-close="modal-dir-picker" class="px-4 py-1.5 rounded-xl text-xs text-slate-600">取消</button>
+        <button id="picker-confirm" class="px-4 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 text-white">选中此文件夹</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Step Editor -->
+  <div id="modal-step" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden border border-slate-200">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="step-modal-title" class="font-bold text-slate-900 text-base">添加任务步骤</h3>
+        <button data-close="modal-step" class="text-slate-400 hover:text-slate-700 text-lg leading-none">×</button>
+      </div>
+      <div class="p-5 space-y-3.5 text-sm">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">任务类型</label>
+          <select id="step-type" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
+            <option value="drama_update">短剧追更（从资源站补齐连载）</option>
+            <option value="move">网盘搬家（A 盘搬到 B 盘）</option>
+            <option value="drama_new">短剧补新（下载没有的新剧）</option>
+            <option value="rename_code">番号原地改中文名（零流量）</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">步骤名称</label>
+          <input id="step-name" type="text" placeholder="例如：115 搬家到 TG 盘" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+        </div>
+        <div id="step-src-wrap">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">来源文件夹</label>
+          <div class="flex gap-2">
+            <input id="step-src" type="text" class="flex-1 px-3 py-2 rounded-xl border border-slate-200" />
+            <button type="button" data-pick-input="step-src" class="px-3 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold shrink-0">选文件夹</button>
+          </div>
+        </div>
+        <div id="step-mount-wrap">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">归属目标网盘（受其每日限额保护）</label>
+          <select id="step-mount" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"></select>
+        </div>
+        <div id="step-dst-wrap">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">目标文件夹</label>
+          <div class="flex gap-2">
+            <input id="step-dst" type="text" class="flex-1 px-3 py-2 rounded-xl border border-slate-200" />
+            <button type="button" data-pick-input="step-dst" class="px-3 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold shrink-0">选文件夹</button>
+          </div>
+        </div>
+        <div id="step-move-opts" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+          <div class="font-semibold text-slate-700">确认上传完整后，原文件怎么处理？</div>
+          <div class="flex flex-wrap gap-3">
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="step-clean" value="keep" class="accent-blue-600" /> 保留原文件</label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="step-clean" value="trash" checked class="accent-blue-600" /> 移到回收站</label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="step-clean" value="delete" class="accent-rose-600" /> 直接删除</label>
+          </div>
+          <div class="flex flex-col gap-1.5 pt-2 border-t border-slate-200">
+            <label class="flex items-center gap-2 cursor-pointer"><input id="step-recursive" type="checkbox" checked class="accent-blue-600" /> 包含子文件夹一起搬运</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input id="step-code-rename" type="checkbox" class="accent-purple-600" /> 顺带识别番号并改为【番号】【主演】【片名】</label>
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+        <button data-close="modal-step" class="px-4 py-1.5 rounded-xl text-xs text-slate-600">取消</button>
+        <button id="btn-save-step" class="px-4 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 text-white">保存步骤</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Mount Editor -->
+  <div id="modal-mount" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden border border-slate-200">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-base">目标网盘与每日限额</h3>
+        <button data-close="modal-mount" class="text-slate-400 hover:text-slate-700 text-lg leading-none">×</button>
+      </div>
+      <div class="p-5 space-y-3 text-sm">
+        <input id="m-name" type="text" placeholder="网盘名称（如 TG 盘）" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+        <div class="flex gap-2">
+          <input id="m-root" type="text" placeholder="根目录路径（如 /TG）" class="flex-1 px-3 py-2 rounded-xl border border-slate-200" />
+          <button type="button" data-pick-input="m-root" class="px-3 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold shrink-0">选文件夹</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div><label class="text-slate-500">每日体积上限 (GB)</label><input id="m-gb" type="number" step="0.5" value="15" class="w-full mt-1 px-3 py-1.5 rounded-xl border border-slate-200 text-sm" /></div>
+          <div><label class="text-slate-500">每日文件上限 (个)</label><input id="m-files" type="number" value="150" class="w-full mt-1 px-3 py-1.5 rounded-xl border border-slate-200 text-sm" /></div>
+          <div><label class="text-slate-500">最小停顿 (秒)</label><input id="m-minp" type="number" value="8" class="w-full mt-1 px-3 py-1.5 rounded-xl border border-slate-200 text-sm" /></div>
+          <div><label class="text-slate-500">最大停顿 (秒)</label><input id="m-maxp" type="number" value="20" class="w-full mt-1 px-3 py-1.5 rounded-xl border border-slate-200 text-sm" /></div>
+        </div>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+        <button data-close="modal-mount" class="px-4 py-1.5 rounded-xl text-xs text-slate-600">取消</button>
+        <button id="btn-save-mount" class="px-4 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 text-white">保存网盘</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Generic Preview (MD / DryRun / Quarantined / Mail) -->
+  <div id="modal-generic" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full overflow-hidden border border-slate-200">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="generic-title" class="font-bold text-slate-900 text-base">详情</h3>
+        <button data-close="modal-generic" class="text-slate-400 hover:text-slate-700 text-lg leading-none">×</button>
+      </div>
+      <div id="generic-body" class="p-5 max-h-[70vh] overflow-y-auto text-sm"></div>
+      <div id="generic-footer" class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <div id="toast-box" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    const app = {
+      settings: {},
+      mounts: [],
+      rules: [],
+      profiles: [],
+      localItems: [],
+      invFilter: 'all',
+      invSearch: '',
+      pickerPath: '/',
+      pickerCb: null,
+      editRuleId: 0,
+      editMountId: 0,
+      sse: null
+    };
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+        ...opts
+      });
+      if (res.status === 401) {
+        document.getElementById('login-view').classList.remove('hidden');
+        document.getElementById('app-view').classList.add('hidden');
+        throw new Error('请先登录');
+      }
+      const ct = res.headers.get('content-type') || '';
+      const data = ct.includes('application/json') ? await res.json() : await res.text();
+      if (!res.ok) throw new Error((data && data.error) || '请求失败');
+      return data;
+    }
+
+    function toast(msg, type = 'info') {
+      const box = document.getElementById('toast-box');
+      const el = document.createElement('div');
+      const cls = { info: 'bg-slate-900', success: 'bg-emerald-600', warn: 'bg-amber-600', error: 'bg-rose-600' };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-white text-xs font-medium shadow-lg ${cls[type] || cls.info}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
+
+    function switchTab(tab) {
+      ['overview', 'workflow', 'inventory', 'naming', 'settings'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.getElementById('mobile-nav').classList.add('hidden');
+      if (tab === 'overview') loadDashboard();
+      if (tab === 'workflow') loadRulesAndMounts();
+      if (tab === 'inventory') loadInventory();
+      if (tab === 'settings') loadSettingsAndMounts();
+    }
+
+    async function boot() {
+      try {
+        const me = await fetch('/api/auth/me').then(r => r.json());
+        if (me.version) document.getElementById('app-version').textContent = me.version;
+        if (!me.authenticated) {
+          document.getElementById('login-view').classList.remove('hidden');
+          document.getElementById('app-view').classList.add('hidden');
+          return;
+        }
+        document.getElementById('login-view').classList.add('hidden');
+        document.getElementById('app-view').classList.remove('hidden');
+        await Promise.all([loadDashboard(), loadLogs(), loadSettingsAndMounts(), loadRulesAndMounts()]);
+        connectLogStream();
+        setInterval(() => {
+          if (!document.getElementById('tab-overview').classList.contains('hidden')) loadDashboard();
+        }, 5000);
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    }
+
+    async function loadDashboard() {
+      try {
+        const d = await api('/api/dashboard');
+        const rt = d.runtime || {};
+        document.getElementById('ov-today-date').textContent = '日期：' + (d.today || '');
+        const badge = document.getElementById('run-status-badge');
+        if (rt.running) {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200';
+          badge.textContent = rt.stopping ? '正在安全收工...' : '运行中';
+          document.getElementById('btn-start-work').classList.add('hidden');
+          document.getElementById('btn-stop-work').classList.remove('hidden');
+          document.getElementById('ov-live-bar').classList.remove('hidden');
+          document.getElementById('ov-cur-dl').textContent = rt.current_download || '等待中';
+          document.getElementById('ov-cur-ul').textContent = rt.current_upload || '等待中';
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+          badge.textContent = '空闲待命';
+          document.getElementById('btn-start-work').classList.remove('hidden');
+          document.getElementById('btn-stop-work').classList.add('hidden');
+          document.getElementById('ov-live-bar').classList.add('hidden');
+        }
+        document.getElementById('ov-carryover').textContent = rt.pending_carryover || 0;
+        document.getElementById('ov-pending').textContent = rt.pending_today || 0;
+        document.getElementById('ov-cache-text').textContent = `${rt.cache_used_mb || 0} MB / ${rt.max_cache_gb || 5} GB`;
+        document.getElementById('ov-free-disk').textContent = `${rt.free_disk_mb || 0} MB`;
+        document.getElementById('ov-pool-buf').textContent = `${rt.pool_buffered || 0} / ${rt.pool_limit || 2}`;
+        document.getElementById('ov-quar-cnt').textContent = d.quarantined_cnt || 0;
+
+        const grid = document.getElementById('ov-mounts-grid');
+        const quotas = d.quotas || [];
+        if (quotas.length === 0) {
+          grid.innerHTML = '<div class="text-xs text-slate-400 col-span-2 py-4 text-center">尚未添加目标网盘，请到「连接与通知」中添加</div>';
+        } else {
+          grid.innerHTML = quotas.map(q => {
+            const m = q.mount, u = q.usage || {};
+            const usedGB = ((u.bytes_written || 0) / (1024 ** 3)).toFixed(2);
+            const gbPct = m.daily_max_gb > 0 ? Math.min(100, Math.round((usedGB / m.daily_max_gb) * 100)) : 0;
+            const usedFiles = (u.video_files || 0) + (u.aux_files || 0);
+            const fPct = m.daily_max_files > 0 ? Math.min(100, Math.round((usedFiles / m.daily_max_files) * 100)) : 0;
+            return `
+              <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-sm text-slate-900">${m.name} <span class="text-xs font-normal text-slate-400">${m.root_path}</span></span>
+                  ${q.cooling ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">冷静锁中</span>` : `<span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">正常</span>`}
+                </div>
+                <div class="space-y-1.5 text-xs">
+                  <div class="flex justify-between"><span>体积</span><span>${usedGB} / ${m.daily_max_gb || '不限'} GB</span></div>
+                  <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-blue-600" style="width:${gbPct}%"></div></div>
+                  <div class="flex justify-between"><span>文件数</span><span>${usedFiles} / ${m.daily_max_files || '不限'} 个</span></div>
+                  <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${fPct}%"></div></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      } catch (e) {}
+    }
+
+    async function loadLogs() {
+      try {
+        const list = await api('/api/logs');
+        const box = document.getElementById('ov-logs-box');
+        box.innerHTML = (list || []).slice(0, 60).map(l => `<div><span class="text-slate-500">${l.created_at}</span> <span class="text-blue-400">[${l.category}]</span> ${escapeHtml(l.message)}</div>`).join('') || '<div class="text-slate-500">暂无记录</div>';
+      } catch (e) {}
+    }
+
+    function connectLogStream() {
+      if (app.sse) app.sse.close();
+      app.sse = new EventSource('/api/logs/stream');
+      app.sse.onmessage = (ev) => {
+        try {
+          const l = JSON.parse(ev.data);
+          const box = document.getElementById('ov-logs-box');
+          const row = document.createElement('div');
+          row.innerHTML = `<span class="text-slate-500">${l.created_at}</span> <span class="text-blue-400">[${l.category}]</span> ${escapeHtml(l.message)}`;
+          box.prepend(row);
+        } catch (e) {}
+      };
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // ==================== Workflow / Rules ====================
+    async function loadRulesAndMounts() {
+      const [rules, mounts, profiles] = await Promise.all([api('/api/rules'), api('/api/mounts'), api('/api/profiles')]);
+      app.rules = rules || [];
+      app.mounts = mounts || [];
+      app.profiles = profiles || [];
+      renderWorkflow();
+    }
+
+    function taskMeta(t) {
+      const m = {
+        drama_update: { label: '短剧追更', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+        drama_new: { label: '短剧补新', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+        drama_track: { label: '追更+补新', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+        move: { label: '网盘搬家', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
+        rename_code: { label: '番号原地改名', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
+      };
+      return m[t] || m.move;
+    }
+
+    function cleanLabel(p) {
+      if (p === 'keep') return '保留原文件';
+      if (p === 'delete') return '直接删除原文件';
+      return '移到回收站';
+    }
+
+    function renderWorkflow() {
+      const box = document.getElementById('workflow-steps-container');
+      if (app.rules.length === 0) {
+        box.innerHTML = '<div class="card p-8 text-center text-sm text-slate-400">还没有任务步骤，点击右上角「+ 添加步骤」开始编排</div>';
+        return;
+      }
+      box.innerHTML = app.rules.map((r, idx) => {
+        const meta = taskMeta(r.task_type);
+        const tags = [];
+        if (r.task_type === 'move') {
+          if (r.recursive) tags.push('含子文件夹');
+          tags.push(cleanLabel(r.clean_policy));
+          if (r.enable_code_rename) tags.push('顺带番号中文改名');
+        }
+        return `
+          <div class="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${r.enabled ? '' : 'opacity-55 bg-slate-50'}">
+            <div class="flex items-start gap-3 min-w-0">
+              <div class="w-7 h-7 rounded-lg ${r.enabled ? 'bg-blue-600 text-white' : 'bg-slate-300 text-slate-600'} font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</div>
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs px-2 py-0.5 rounded-full border ${meta.cls} font-semibold">${meta.label}</span>
+                  <span class="font-bold text-slate-900 text-sm">${escapeHtml(r.name)}</span>
+                </div>
+                <div class="text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
+                  <span>${r.task_type === 'move' || r.task_type === 'rename_code' ? escapeHtml(r.source_path) : '短剧资源站'}</span>
+                  ${r.task_type !== 'rename_code' ? `<span>→</span><span class="text-blue-700 font-medium">${escapeHtml(r.target_path)}</span>` : ''}
+                  ${tags.map(t => `<span>· ${t}</span>`).join('')}
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+              <button data-rule-act="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} class="px-2 py-1 rounded-lg border border-slate-200 text-xs disabled:opacity-30">▲</button>
+              <button data-rule-act="down" data-idx="${idx}" ${idx === app.rules.length - 1 ? 'disabled' : ''} class="px-2 py-1 rounded-lg border border-slate-200 text-xs disabled:opacity-30">▼</button>
+              <button data-rule-act="toggle" data-idx="${idx}" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs">${r.enabled ? '暂停' : '启用'}</button>
+              <button data-rule-act="edit" data-idx="${idx}" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold">修改</button>
+              <button data-rule-act="del" data-idx="${idx}" class="px-2 py-1 rounded-lg text-rose-500 hover:bg-rose-50 text-xs">删</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openStepModal(rule = null) {
+      app.editRuleId = rule ? rule.id : 0;
+      document.getElementById('step-modal-title').textContent = rule ? '修改任务步骤' : '添加任务步骤';
+      const mountSel = document.getElementById('step-mount');
+      mountSel.innerHTML = app.mounts.map(m => `<option value="${m.id}">${escapeHtml(m.name)} (${escapeHtml(m.root_path)})</option>`).join('') || '<option value="0">请先在「连接与通知」添加目标网盘</option>';
+      document.getElementById('step-type').value = rule ? (rule.task_type === 'drama_track' ? 'drama_update' : rule.task_type) : 'move';
+      document.getElementById('step-name').value = rule ? rule.name : '';
+      document.getElementById('step-src').value = rule ? rule.source_path : '/';
+      document.getElementById('step-dst').value = rule ? rule.target_path : '/';
+      if (rule && rule.target_mount_id) mountSel.value = String(rule.target_mount_id);
+      const cp = rule ? rule.clean_policy : 'trash';
+      document.querySelectorAll('input[name="step-clean"]').forEach(el => el.checked = el.value === cp);
+      document.getElementById('step-recursive').checked = rule ? rule.recursive : true;
+      document.getElementById('step-code-rename').checked = rule ? rule.enable_code_rename : false;
+      syncStepFields();
+      document.getElementById('modal-step').classList.remove('hidden');
+    }
+
+    function syncStepFields() {
+      const t = document.getElementById('step-type').value;
+      document.getElementById('step-src-wrap').classList.toggle('hidden', t === 'drama_update' || t === 'drama_new');
+      document.getElementById('step-dst-wrap').classList.toggle('hidden', t === 'rename_code');
+      document.getElementById('step-mount-wrap').classList.toggle('hidden', t === 'rename_code');
+      document.getElementById('step-move-opts').classList.toggle('hidden', t !== 'move');
+    }
+
+    // ==================== Inventory ====================
+    async function loadInventory() {
+      const [items, cfg] = await Promise.all([api('/api/ledger/local'), api('/api/settings')]);
+      app.localItems = items || [];
+      app.settings = cfg || {};
+      renderInventory();
+    }
+
+    function renderInventory() {
+      const dirs = app.settings.inventory_dirs || [];
+      document.getElementById('inv-dirs-list').innerHTML = dirs.length === 0
+        ? '<span class="text-xs text-slate-400">未单独指定目录（默认扫描已启用的目标网盘根目录）</span>'
+        : dirs.map(d => `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 text-xs font-medium border border-slate-200">${escapeHtml(d)}<button data-rm-inv="${escapeHtml(d)}" class="text-slate-400 hover:text-rose-600">×</button></span>`).join('');
+
+      const all = app.localItems;
+      document.getElementById('cnt-all').textContent = all.length;
+      document.getElementById('cnt-ongoing').textContent = all.filter(i => i.status !== 'completed').length;
+      document.getElementById('cnt-completed').textContent = all.filter(i => i.status === 'completed').length;
+
+      document.querySelectorAll('.inv-filter-btn').forEach(b => {
+        const active = b.dataset.invFilter === app.invFilter;
+        b.className = active ? 'inv-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white' : 'inv-filter-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700';
+      });
+
+      const list = all.filter(it => {
+        if (app.invFilter === 'ongoing' && it.status === 'completed') return false;
+        if (app.invFilter === 'completed' && it.status !== 'completed') return false;
+        if (app.invSearch && !it.title.includes(app.invSearch) && !it.remote_path.includes(app.invSearch)) return false;
+        return true;
+      });
+      const tb = document.getElementById('inv-table-body');
+      tb.innerHTML = list.length === 0
+        ? '<tr><td colspan="5" class="py-8 text-center text-xs text-slate-400">暂无库存记录，请先添加目录并点击「强制核对网盘」</td></tr>'
+        : list.map(it => {
+            const parts = (it.remote_path || '').split('/');
+            const folder = parts.pop() || it.title;
+            const parent = parts.join('/') || '/';
+            return `
+              <tr class="hover:bg-slate-50/80">
+                <td class="py-2.5 pr-4 font-semibold text-slate-900">${escapeHtml(folder)}</td>
+                <td class="py-2.5 px-3 text-slate-600">${escapeHtml(it.title)}</td>
+                <td class="py-2.5 px-3 text-xs text-slate-500">${escapeHtml(parent)}</td>
+                <td class="py-2.5 px-3 text-xs font-semibold">${it.episode_count} 集</td>
+                <td class="py-2.5 pl-3 text-right">${it.status === 'completed' ? '<span class="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">已完结</span>' : '<span class="text-xs px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">连载中</span>'}</td>
+              </tr>
+            `;
+          }).join('');
+    }
+
+    // ==================== Settings & Mounts ====================
+    async function loadSettingsAndMounts() {
+      const [cfg, mounts] = await Promise.all([api('/api/settings'), api('/api/mounts')]);
+      app.settings = cfg || {};
+      app.mounts = mounts || [];
+      document.getElementById('cfg-ol-url').value = cfg.openlist_url || '';
+      document.getElementById('cfg-ol-token').value = cfg.openlist_token || '';
+      document.getElementById('cfg-ol-user').value = cfg.openlist_username || '';
+      document.getElementById('cfg-ol-pass').value = cfg.openlist_password || '';
+
+      document.getElementById('cfg-drama-url').value = cfg.drama_primary_url || '';
+      document.getElementById('cfg-drama-backup').value = cfg.drama_backup_url || '';
+      document.getElementById('cfg-drama-code').value = cfg.drama_access_code || '';
+      document.getElementById('cfg-drama-proxy').value = cfg.drama_proxy_url || '';
+      document.getElementById('cfg-drama-stream').value = cfg.drama_stream_quality || 'main';
+      document.getElementById('cfg-drama-pages').value = cfg.drama_catalog_max_pages || 20;
+      document.getElementById('cfg-drama-list-ep').value = cfg.drama_list_endpoint || '';
+      document.getElementById('cfg-drama-detail-ep').value = cfg.drama_detail_endpoint || '';
+      document.getElementById('cfg-drama-play-ep').value = cfg.drama_play_endpoint || '';
+
+      document.getElementById('cfg-max-cache').value = cfg.max_cache_gb || 5;
+      document.getElementById('cfg-min-disk').value = cfg.min_free_disk_mb || 2048;
+      document.getElementById('cfg-stream-mb').value = cfg.stream_move_threshold_mb || 1024;
+      document.getElementById('cfg-prefetch').value = cfg.pool_prefetch_count || 2;
+
+      document.getElementById('cfg-code-provider').value = cfg.code_lookup_provider || 'metatube';
+      document.getElementById('cfg-code-url').value = cfg.code_lookup_url || '';
+      document.getElementById('cfg-code-token').value = cfg.code_lookup_token || '';
+      document.getElementById('cfg-trans-provider').value = cfg.translate_provider || 'free_google';
+      document.getElementById('cfg-trans-key').value = cfg.translate_api_key || '';
+      document.getElementById('cfg-trans-url').value = cfg.translate_base_url || '';
+      document.getElementById('cfg-trans-model').value = cfg.translate_model || 'deepseek-chat';
+
+      document.getElementById('cfg-mail-enabled').checked = !!cfg.mail_enabled;
+      document.getElementById('cfg-mail-provider').value = cfg.mail_provider || 'qq';
+      document.getElementById('cfg-mail-user').value = cfg.smtp_user || '';
+      document.getElementById('cfg-mail-pass').value = cfg.smtp_pass || '';
+      document.getElementById('cfg-mail-to').value = cfg.mail_to || '';
+      document.getElementById('cfg-smtp-host').value = cfg.smtp_host || 'smtp.qq.com';
+      document.getElementById('cfg-smtp-port').value = cfg.smtp_port || 465;
+      document.getElementById('cfg-mail-time').value = cfg.mail_digest_time || '22:30';
+      document.getElementById('cfg-sync-time').value = cfg.main_sync_time || '09:30';
+      document.getElementById('cfg-mail-done').checked = cfg.mail_on_done !== false;
+      document.getElementById('cfg-mail-limit').checked = cfg.mail_on_limit !== false;
+      document.getElementById('cfg-mail-fail').checked = cfg.mail_on_fail !== false;
+
+      renderSettingsMounts();
+    }
+
+    function renderSettingsMounts() {
+      const box = document.getElementById('settings-mounts-list');
+      box.innerHTML = app.mounts.length === 0
+        ? '<div class="text-xs text-slate-400 py-3 text-center">暂无目标网盘</div>'
+        : app.mounts.map(m => `
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                <strong class="text-slate-900 text-sm">${escapeHtml(m.name)}</strong>
+                <span class="text-slate-500 ml-2">${escapeHtml(m.root_path)}</span>
+                <span class="text-slate-500 ml-2">每日上限：${m.daily_max_gb} GB / ${m.daily_max_files} 个 · 停顿 ${m.min_pause_sec}-${m.max_pause_sec}秒</span>
+              </div>
+              <div class="flex gap-1.5">
+                <button data-mount-edit="${m.id}" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold">修改</button>
+                <button data-mount-unlock="${m.id}" class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600">解冷静锁</button>
+                <button data-mount-del="${m.id}" class="px-2 py-1 rounded-lg text-rose-500 hover:bg-rose-50">删</button>
+              </div>
+            </div>
+          `).join('');
+    }
+
+    // ==================== OpenList Directory Picker ====================
+    async function openPicker(startPath, cb) {
+      app.pickerPath = startPath && startPath.startsWith('/') ? startPath : '/';
+      app.pickerCb = cb;
+      document.getElementById('modal-dir-picker').classList.remove('hidden');
+      await refreshPicker();
+    }
+
+    async function refreshPicker() {
+      document.getElementById('picker-path').textContent = app.pickerPath;
+      const listEl = document.getElementById('picker-list');
+      listEl.innerHTML = '<div class="py-6 text-center text-xs text-slate-400">正在读取网盘目录...</div>';
+      try {
+        const items = await api('/api/openlist/dirs?path=' + encodeURIComponent(app.pickerPath));
+        const dirs = (items || []).filter(i => i.is_dir);
+        if (dirs.length === 0) {
+          listEl.innerHTML = '<div class="py-6 text-center text-xs text-slate-400">没有子文件夹了，可直接点下方「选中此文件夹」</div>';
+        } else {
+          listEl.innerHTML = dirs.map(d => {
+            const next = app.pickerPath === '/' ? '/' + d.name : app.pickerPath + '/' + d.name;
+            return `<button type="button" data-pick-enter="${escapeHtml(next)}" class="w-full px-4 py-2.5 text-left text-sm hover:bg-blue-50/70 flex justify-between"><span class="font-medium text-slate-800">📁 ${escapeHtml(d.name)}</span><span class="text-xs text-slate-400">进入 →</span></button>`;
+          }).join('');
+        }
+      } catch (e) {
+        listEl.innerHTML = `<div class="py-6 text-center text-xs text-rose-500">读取失败：${escapeHtml(e.message)}（请先在「连接与通知」配好 OpenList）</div>`;
+      }
+    }
+
+    // ==================== Events ====================
+    document.getElementById('btn-login').addEventListener('click', async () => {
+      try {
+        await api('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username: document.getElementById('login-user').value, password: document.getElementById('login-pass').value })
+        });
+        toast('登录成功', 'success');
+        boot();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+
+    document.addEventListener('click', async (e) => {
+      const tab = e.target.closest('[data-tab]');
+      if (tab) { switchTab(tab.dataset.tab); return; }
+
+      const close = e.target.closest('[data-close]');
+      if (close) { document.getElementById(close.dataset.close).classList.add('hidden'); return; }
+
+      const fn = e.target.closest('.fn-ref');
+      if (fn) {
+        document.getElementById('footnotes-body').classList.remove('hidden');
+        document.getElementById('footnotes-arrow').textContent = '（点击收起）';
+        return;
+      }
+
+      const pickInput = e.target.closest('[data-pick-input]');
+      if (pickInput) {
+        const el = document.getElementById(pickInput.dataset.pickInput);
+        openPicker(el.value || '/', (p) => { el.value = p; });
+        return;
+      }
+
+      const enter = e.target.closest('[data-pick-enter]');
+      if (enter) { app.pickerPath = enter.dataset.pickEnter; refreshPicker(); return; }
+
+      const invF = e.target.closest('[data-inv-filter]');
+      if (invF) { app.invFilter = invF.dataset.invFilter; renderInventory(); return; }
+
+      const rmInv = e.target.closest('[data-rm-inv]');
+      if (rmInv) {
+        app.settings.inventory_dirs = (app.settings.inventory_dirs || []).filter(x => x !== rmInv.dataset.rmInv);
+        await api('/api/settings', { method: 'PUT', body: JSON.stringify(app.settings) });
+        renderInventory();
+        toast('已移出目录');
+        return;
+      }
+
+      const rAct = e.target.closest('[data-rule-act]');
+      if (rAct) {
+        const idx = Number(rAct.dataset.idx), act = rAct.dataset.ruleAct;
+        const r = app.rules[idx];
+        if (!r) return;
+        if (act === 'up' && idx > 0) {
+          [app.rules[idx - 1], app.rules[idx]] = [app.rules[idx], app.rules[idx - 1]];
+          await api('/api/rules/reorder', { method: 'POST', body: JSON.stringify({ ids: app.rules.map(x => x.id) }) });
+          renderWorkflow();
+        } else if (act === 'down' && idx < app.rules.length - 1) {
+          [app.rules[idx + 1], app.rules[idx]] = [app.rules[idx], app.rules[idx + 1]];
+          await api('/api/rules/reorder', { method: 'POST', body: JSON.stringify({ ids: app.rules.map(x => x.id) }) });
+          renderWorkflow();
+        } else if (act === 'toggle') {
+          r.enabled = !r.enabled;
+          await api('/api/rules', { method: 'POST', body: JSON.stringify(r) });
+          renderWorkflow();
+        } else if (act === 'edit') {
+          openStepModal(r);
+        } else if (act === 'del') {
+          await api('/api/rules/' + r.id, { method: 'DELETE' });
+          await loadRulesAndMounts();
+          toast('已删除步骤');
+        }
+        return;
+      }
+
+      const mEdit = e.target.closest('[data-mount-edit]');
+      if (mEdit) {
+        const m = app.mounts.find(x => x.id === Number(mEdit.dataset.mountEdit));
+        if (m) {
+          app.editMountId = m.id;
+          document.getElementById('m-name').value = m.name;
+          document.getElementById('m-root').value = m.root_path;
+          document.getElementById('m-gb').value = m.daily_max_gb;
+          document.getElementById('m-files').value = m.daily_max_files;
+          document.getElementById('m-minp').value = m.min_pause_sec;
+          document.getElementById('m-maxp').value = m.max_pause_sec;
+          document.getElementById('modal-mount').classList.remove('hidden');
+        }
+        return;
+      }
+
+      const mUnlock = e.target.closest('[data-mount-unlock]');
+      if (mUnlock) {
+        await api('/api/mounts/' + mUnlock.dataset.mountUnlock + '/cooldown', { method: 'POST', body: JSON.stringify({ action: 'unlock' }) });
+        toast('已解除冷静锁', 'success');
+        loadDashboard();
+        return;
+      }
+
+      const mDel = e.target.closest('[data-mount-del]');
+      if (mDel) {
+        try {
+          await api('/api/mounts/' + mDel.dataset.mountDel, { method: 'DELETE' });
+          await loadSettingsAndMounts();
+          toast('已删除网盘');
+        } catch (err) { toast(err.message, 'error'); }
+        return;
+      }
+
+      const retryId = e.target.closest('[data-retry-ticket]');
+      if (retryId) {
+        await api('/api/tickets/' + retryId.dataset.retryTicket + '/retry', { method: 'POST' });
+        toast('已重新放回队列', 'success');
+        document.getElementById('btn-show-quar').click();
+      }
+    });
+
+    document.getElementById('btn-mobile-menu').addEventListener('click', () => document.getElementById('mobile-nav').classList.toggle('hidden'));
+    document.getElementById('btn-toggle-footnotes').addEventListener('click', () => {
+      const h = document.getElementById('footnotes-body').classList.toggle('hidden');
+      document.getElementById('footnotes-arrow').textContent = h ? '（点击展开）' : '（点击收起）';
+    });
+
+    document.getElementById('picker-up').addEventListener('click', () => {
+      if (app.pickerPath === '/') return;
+      const p = app.pickerPath.split('/').filter(Boolean);
+      p.pop();
+      app.pickerPath = p.length ? '/' + p.join('/') : '/';
+      refreshPicker();
+    });
+    document.getElementById('picker-confirm').addEventListener('click', () => {
+      if (app.pickerCb) app.pickerCb(app.pickerPath);
+      document.getElementById('modal-dir-picker').classList.add('hidden');
+    });
+
+    document.getElementById('btn-add-step').addEventListener('click', () => openStepModal(null));
+    document.getElementById('step-type').addEventListener('change', syncStepFields);
+    document.getElementById('btn-save-step').addEventListener('click', async () => {
+      try {
+        const t = document.getElementById('step-type').value;
+        const dramaProf = app.profiles.find(p => p.mode === 'drama');
+        const rawProf = app.profiles.find(p => p.mode === 'raw');
+        const payload = {
+          id: app.editRuleId,
+          name: document.getElementById('step-name').value.trim() || taskMeta(t).label,
+          task_type: t,
+          source_path: document.getElementById('step-src').value.trim(),
+          target_mount_id: Number(document.getElementById('step-mount').value) || 0,
+          target_path: document.getElementById('step-dst').value.trim() || '/',
+          naming_profile_id: (t === 'drama_update' || t === 'drama_new') ? (dramaProf ? dramaProf.id : 2) : (rawProf ? rawProf.id : 1),
+          clean_policy: document.querySelector('input[name="step-clean"]:checked').value,
+          recursive: document.getElementById('step-recursive').checked,
+          enable_code_rename: document.getElementById('step-code-rename').checked,
+          enabled: true
+        };
+        await api('/api/rules', { method: 'POST', body: JSON.stringify(payload) });
+        document.getElementById('modal-step').classList.add('hidden');
+        await loadRulesAndMounts();
+        toast('步骤已保存', 'success');
+      } catch (e) { toast(e.message, 'error'); }
+    });
+
+    document.getElementById('btn-add-mount').addEventListener('click', () => {
+      app.editMountId = 0;
+      document.getElementById('m-name').value = '';
+      document.getElementById('m-root').value = '/';
+      document.getElementById('m-gb').value = 15;
+      document.getElementById('m-files').value = 150;
+      document.getElementById('m-minp').value = 8;
+      document.getElementById('m-maxp').value = 20;
+      document.getElementById('modal-mount').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-save-mount').addEventListener('click', async () => {
+      try {
+        await api('/api/mounts', {
+          method: 'POST',
+          body: JSON.stringify({
+            id: app.editMountId,
+            name: document.getElementById('m-name').value.trim(),
+            root_path: document.getElementById('m-root').value.trim(),
+            role: 'target_archive',
+            daily_max_gb: Number(document.getElementById('m-gb').value) || 15,
+            daily_max_files: Number(document.getElementById('m-files').value) || 150,
+            min_pause_sec: Number(document.getElementById('m-minp').value) || 8,
+            max_pause_sec: Number(document.getElementById('m-maxp').value) || 20,
+            cooldown_hours: 24,
+            enabled: true
+          })
+        });
+        document.getElementById('modal-mount').classList.add('hidden');
+        await loadSettingsAndMounts();
+        toast('网盘已保存', 'success');
+      } catch (e) { toast(e.message, 'error'); }
+    });
+
+    document.getElementById('cfg-mail-provider').addEventListener('change', (e) => {
+      const presets = { qq: ['smtp.qq.com', 465], '163': ['smtp.163.com', 465], gmail: ['smtp.gmail.com', 465] };
+      if (presets[e.target.value]) {
+        document.getElementById('cfg-smtp-host').value = presets[e.target.value][0];
+        document.getElementById('cfg-smtp-port').value = presets[e.target.value][1];
+      }
+    });
+
+    document.getElementById('btn-save-all-settings').addEventListener('click', async () => {
+      try {
+        const s = {
+          ...app.settings,
+          openlist_url: document.getElementById('cfg-ol-url').value.trim(),
+          openlist_token: document.getElementById('cfg-ol-token').value.trim(),
+          openlist_username: document.getElementById('cfg-ol-user').value.trim(),
+          openlist_password: document.getElementById('cfg-ol-pass').value,
+          drama_primary_url: document.getElementById('cfg-drama-url').value.trim(),
+          drama_backup_url: document.getElementById('cfg-drama-backup').value.trim(),
+          drama_access_code: document.getElementById('cfg-drama-code').value.trim(),
+          drama_proxy_url: document.getElementById('cfg-drama-proxy').value.trim(),
+          drama_stream_quality: document.getElementById('cfg-drama-stream').value,
+          drama_catalog_max_pages: Number(document.getElementById('cfg-drama-pages').value) || 20,
+          drama_list_endpoint: document.getElementById('cfg-drama-list-ep').value.trim(),
+          drama_detail_endpoint: document.getElementById('cfg-drama-detail-ep').value.trim(),
+          drama_play_endpoint: document.getElementById('cfg-drama-play-ep').value.trim(),
+          max_cache_gb: Number(document.getElementById('cfg-max-cache').value) || 5,
+          min_free_disk_mb: Number(document.getElementById('cfg-min-disk').value) || 2048,
+          stream_move_threshold_mb: Number(document.getElementById('cfg-stream-mb').value) || 1024,
+          pool_prefetch_count: Number(document.getElementById('cfg-prefetch').value) || 2,
+          code_lookup_provider: document.getElementById('cfg-code-provider').value,
+          code_lookup_url: document.getElementById('cfg-code-url').value.trim(),
+          code_lookup_token: document.getElementById('cfg-code-token').value.trim(),
+          translate_provider: document.getElementById('cfg-trans-provider').value,
+          translate_api_key: document.getElementById('cfg-trans-key').value.trim(),
+          translate_base_url: document.getElementById('cfg-trans-url').value.trim(),
+          translate_model: document.getElementById('cfg-trans-model').value.trim(),
+          mail_enabled: document.getElementById('cfg-mail-enabled').checked,
+          mail_provider: document.getElementById('cfg-mail-provider').value,
+          smtp_user: document.getElementById('cfg-mail-user').value.trim(),
+          smtp_pass: document.getElementById('cfg-mail-pass').value.trim(),
+          mail_to: document.getElementById('cfg-mail-to').value.trim(),
+          smtp_host: document.getElementById('cfg-smtp-host').value.trim(),
+          smtp_port: Number(document.getElementById('cfg-smtp-port').value) || 465,
+          mail_digest_time: document.getElementById('cfg-mail-time').value.trim() || '22:30',
+          main_sync_time: document.getElementById('cfg-sync-time').value.trim() || '09:30',
+          mail_on_done: document.getElementById('cfg-mail-done').checked,
+          mail_on_limit: document.getElementById('cfg-mail-limit').checked,
+          mail_on_fail: document.getElementById('cfg-mail-fail').checked
+        };
+        await api('/api/settings', { method: 'PUT', body: JSON.stringify(s) });
+        app.settings = s;
+        toast('全部配置已加密保存', 'success');
+      } catch (e) { toast(e.message, 'error'); }
+    });
+
+    document.getElementById('btn-test-ol').addEventListener('click', async () => {
+      try { const r = await api('/api/openlist/test', { method: 'POST' }); toast(r.message || '连接成功', 'success'); } catch (e) { toast(e.message, 'error'); }
+    });
+    document.getElementById('btn-probe-source').addEventListener('click', async () => {
+      try {
+        const r = await api('/api/source/probe', { method: 'POST' });
+        if (r.endpoint) document.getElementById('cfg-drama-list-ep').value = r.endpoint;
+        toast(`探测成功！共 ${r.catalog_size} 部短剧，分集:${r.detail_ok ? '正常' : '未知'} 播放:${r.play_ok ? '正常' : '未知'}`, 'success');
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    document.getElementById('btn-test-mail').addEventListener('click', async () => {
+      try { const r = await api('/api/notify/test-mail', { method: 'POST' }); toast(r.message || '已发送', 'success'); } catch (e) { toast(e.message, 'error'); }
+    });
+
+    document.getElementById('btn-add-inv-dir').addEventListener('click', () => {
+      openPicker('/', async (chosen) => {
+        if (chosen === '/') { toast('请选择具体的网盘目录', 'warn'); return; }
+        const dirs = app.settings.inventory_dirs || [];
+        if (!dirs.includes(chosen)) {
+          dirs.push(chosen);
+          app.settings.inventory_dirs = dirs;
+          await api('/api/settings', { method: 'PUT', body: JSON.stringify(app.settings) });
+          renderInventory();
+          toast('已加入总库存目录', 'success');
+        }
+      });
+    });
+
+    document.getElementById('btn-refresh-cloud').addEventListener('click', async () => {
+      try { const r = await api('/api/ledger/cloud/refresh', { method: 'POST' }); toast(`云端清单已刷新，共 ${r.count} 部`, 'success'); } catch (e) { toast(e.message, 'error'); }
+    });
+    document.getElementById('btn-force-scan').addEventListener('click', async () => {
+      try { const r = await api('/api/ledger/local/scan?force=1', { method: 'POST' }); toast(`强制核对完成，更新 ${r.scanned} 个目录`, 'success'); loadInventory(); } catch (e) { toast(e.message, 'error'); }
+    });
+    document.getElementById('btn-view-md').addEventListener('click', async () => {
+      try {
+        const md = await api('/api/ledger/inventory.md');
+        document.getElementById('generic-title').textContent = '库存总清单.md';
+        document.getElementById('generic-body').innerHTML = `<pre class="bg-slate-900 text-slate-100 p-4 rounded-xl text-xs overflow-auto font-mono">${escapeHtml(md)}</pre>`;
+        document.getElementById('generic-footer').innerHTML = `<a href="/api/ledger/inventory.md?download=1" class="px-4 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold">下载 .md</a>`;
+        document.getElementById('modal-generic').classList.remove('hidden');
+      } catch (e) { toast(e.message, 'error'); }
+    });
+
+    document.getElementById('btn-dry-run').addEventListener('click', async () => {
+      try {
+        const plan = await api('/api/engine/dry-run', { method: 'POST' });
+        document.getElementById('generic-title').textContent = '试跑预览（不动任何文件）';
+        const rows = (plan.ordered_queue || []).slice(0, 40).map((x, i) => `<div class="py-1.5 border-b border-slate-100 text-xs"><strong>${i + 1}.</strong> [${x.action_type}] ${escapeHtml(x.title)} <span class="text-slate-400">· ${escapeHtml(x.detail)}</span></div>`).join('');
+        document.getElementById('generic-body').innerHTML = `<div class="p-3 rounded-xl bg-blue-50 text-blue-900 text-xs mb-3">${escapeHtml(plan.summary)}</div>${rows || '<div class="text-xs text-slate-400">当前没有待处理项</div>'}`;
+        document.getElementById('generic-footer').innerHTML = `<button data-close="modal-generic" class="px-4 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold">知道了</button>`;
+        document.getElementById('modal-generic').classList.remove('hidden');
+      } catch (e) { toast(e.message, 'error'); }
+    });
+
+    document.getElementById('btn-start-work').addEventListener('click', async () => {
+      try { await api('/api/engine/start', { method: 'POST' }); toast('流水线已启动', 'success'); loadDashboard(); } catch (e) { toast(e.message, 'error'); }
+    });
+    document.getElementById('btn-stop-work').addEventListener('click', async () => {
+      try { await api('/api/engine/stop', { method: 'POST' }); toast('已下达安全停止指令'); loadDashboard(); } catch (e) { toast(e.message, 'error'); }
+    });
+
+    document.getElementById('btn-show-quar').addEventListener('click', async () => {
+      const list = await api('/api/tickets?state=quarantined');
+      document.getElementById('generic-title').textContent = '异常隔离箱';
+      document.getElementById('generic-body').innerHTML = (list || []).length === 0
+        ? '<div class="text-xs text-slate-400 py-6 text-center">隔离箱为空，运行很顺畅</div>'
+        : list.map(t => `<div class="py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 text-xs"><div><strong class="text-slate-800">${escapeHtml(t.title)}</strong><div class="text-rose-500 mt-0.5">${escapeHtml(t.error_message)}</div></div><button data-retry-ticket="${t.id}" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold shrink-0">重试</button></div>`).join('');
+      document.getElementById('generic-footer').innerHTML = `<button data-close="modal-generic" class="px-4 py-1.5 rounded-xl bg-slate-200 text-slate-700 text-xs">关闭</button>`;
+      document.getElementById('modal-generic').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-view-last-mail').addEventListener('click', async () => {
+      const r = await api('/api/notify/last-report');
+      document.getElementById('generic-title').textContent = '最近一封邮件汇报';
+      document.getElementById('generic-body').innerHTML = r.has_report ? r.html : '<div class="text-xs text-slate-400 py-6 text-center">本机启动后尚未完成过同步任务，跑完一轮后这里会展示最新邮件汇报</div>';
+      document.getElementById('generic-footer').innerHTML = `<button data-close="modal-generic" class="px-4 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold">关闭</button>`;
+      document.getElementById('modal-generic').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-refresh-logs').addEventListener('click', loadLogs);
+    document.getElementById('inv-search').addEventListener('input', (e) => { app.invSearch = e.target.value.trim(); renderInventory(); });
+
+    function updateDramaSim() {
+      const t = (document.getElementById('sim-drama-title').value || '未命名').replace(/【(连载中|已完结)】|\[(连载中|已完结)\]/g, '').trim();
+      const st = document.querySelector('input[name="sim-drama-status"]:checked').value;
+      document.getElementById('out-drama-folder').textContent = `${t}【${st}】`;
+      document.getElementById('out-drama-clean').textContent = t;
+    }
+    document.getElementById('sim-drama-title').addEventListener('input', updateDramaSim);
+    document.querySelectorAll('input[name="sim-drama-status"]').forEach(r => r.addEventListener('change', updateDramaSim));
+    updateDramaSim();
+
+    document.getElementById('btn-test-code-rename').addEventListener('click', async () => {
+      try {
+        const r = await api('/api/naming/preview-code', { method: 'POST', body: JSON.stringify({ file_name: document.getElementById('sim-code-file').value }) });
+        document.getElementById('out-code-box').innerHTML = r.matched
+          ? `<div class="space-y-1 text-xs"><div class="text-purple-700">提取番号：<strong>${escapeHtml(r.code)}</strong>（${escapeHtml(r.note)}）</div><div class="text-emerald-800 font-bold text-sm pt-1">${escapeHtml(r.new_name)}</div></div>`
+          : `<div class="text-xs text-slate-600">${escapeHtml(r.note)} · 保持原名：<strong>${escapeHtml(r.new_name)}</strong></div>`;
+      } catch (e) { toast(e.message, 'error'); }
+    });
+
+    document.getElementById('btn-change-pwd').addEventListener('click', async () => {
+      try {
+        await api('/api/auth/password', { method: 'POST', body: JSON.stringify({ old_password: document.getElementById('pwd-old').value, new_password: document.getElementById('pwd-new').value }) });
+        toast('后台密码已更新', 'success');
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    document.getElementById('btn-logout').addEventListener('click', async () => {
+      await api('/api/auth/logout', { method: 'POST' });
+      boot();
+    });
+
+    boot();
+  </script>
+</body>
+</html>
