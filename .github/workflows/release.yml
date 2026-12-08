@@ -1,0 +1,88 @@
+name: Build & Release (ARM64 + AMD64)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '发布版本号（留空则自动按日期生成 vYYYYMMDD-HHMM）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: true
+
+      - name: Verify go.mod / go.sum are tidy
+        run: |
+          go mod tidy
+          if ! git diff --exit-code -- go.mod go.sum; then
+            echo "::error::go.mod / go.sum 未提交或未 tidy，请在本地执行 go mod tidy 后提交"
+            exit 1
+          fi
+
+      - name: Format & Vet
+        run: |
+          unformatted="$(gofmt -l main.go internal || true)"
+          if [[ -n "${unformatted}" ]]; then
+            echo "::error::以下文件未通过 gofmt，请执行 gofmt -w main.go internal"
+            echo "${unformatted}"
+            exit 1
+          fi
+          go vet ./...
+
+      - name: Unit tests
+        run: go test -count=1 ./...
+
+      - name: Determine release version
+        id: ver
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            if [[ -n "${{ github.event.inputs.tag }}" ]]; then
+              TAG="${{ github.event.inputs.tag }}"
+            else
+              TAG="v$(date -u +%Y%m%d-%H%M)"
+            fi
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Building release: ${TAG}"
+
+      - name: Build linux/amd64 & linux/arm64 (CGO_ENABLED=0)
+        run: |
+          mkdir -p dist
+          VERSION="${{ steps.ver.outputs.tag }}"
+          LDFLAGS="-s -w -X main.AppVersion=${VERSION}"
+
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "${LDFLAGS}" -o dist/openlist-helper-linux-amd64 .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${LDFLAGS}" -o dist/openlist-helper-linux-arm64 .
+
+          cd dist
+          sha256sum openlist-helper-linux-amd64 openlist-helper-linux-arm64 > checksums.txt
+          ls -lh
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: OpenList Helper ${{ steps.ver.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/openlist-helper-linux-amd64
+            dist/openlist-helper-linux-arm64
+            dist/checksums.txt
