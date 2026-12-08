@@ -1,0 +1,10 @@
+# 统一换行符，避免 Windows 下提交把 shell 脚本变成 CRLF 导致 Linux 执行失败
+* text=auto eol=lf
+*.sh text eol=lf
+*.go text eol=lf
+*.html text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*.zip binary
+*.exe binary
+*.db binary
