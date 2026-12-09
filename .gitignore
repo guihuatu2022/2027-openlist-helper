@@ -1,0 +1,22 @@
+# Binaries
+openlist-helper
+openlist-helper-*
+*.exe
+
+# Local data & cache
+data/
+cache/
+*.db
+*.db-wal
+*.db-shm
+*.log
+.env
+
+# ±¾µØ¹¹½¨/ÑéÖ¤²úÎï
+.tools/
+.tmp/
+
+
+# æœ¬åœ°å‚è€ƒèµ„æ–™ï¼ˆä¸ä¸Šä¼ ï¼‰
+/å‚è€ƒ/
+
